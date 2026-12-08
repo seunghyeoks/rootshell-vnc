@@ -1475,6 +1475,7 @@ public final class VNCSession {
                 connectionState = .disconnected
                 throw CancellationError()
             }
+            await recordFailedHandshake()
             connectionState = .failed(error.localizedDescription)
             lastError = error
             diagnostics.lastError = error
@@ -1486,11 +1487,23 @@ public final class VNCSession {
                 connectionState = .disconnected
                 throw CancellationError()
             }
+            await recordFailedHandshake()
             let message = error.localizedDescription
             connectionState = .failed(message)
             cleanupTransport(clearCredentials: true)
             throw VNCError.connectionFailed(message)
         }
+    }
+
+    /// A sign-in that fails never reaches ServerInit, where the handshake's
+    /// facts are otherwise recorded. Keep what the server said and offered,
+    /// so the host can tell which credentials to ask for.
+    private func recordFailedHandshake() async {
+        guard let transport = transportSession else { return }
+        let handshake = await transport.handshakeInfo
+        guard transportSession === transport else { return }
+        diagnostics.serverVersion = handshake.serverReportedVersion
+        diagnostics.offeredSecurityTypes = handshake.offeredSecurityTypes
     }
 
     /// Host hook for a user-initiated Close Connection. When set, the HUD
